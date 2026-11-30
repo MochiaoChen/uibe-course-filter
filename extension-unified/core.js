@@ -1,17 +1,35 @@
 export const normalize = value => String(value ?? '').normalize('NFKC').replace(/\s/g, '').toLocaleUpperCase();
 export const numeric = value => value === null || value === undefined || String(value).trim() === '' || !Number.isFinite(Number(value)) ? null : Number(value);
 export const normalizePlace = value => normalize(value).replace(/博学楼?/g, '博');
+export function normalizeTime(value) {
+  const text = normalize(value).replace(/星期|周/g, '').replace(/节/g, '').replace(/[：]/g, ':');
+  if (/^[1-7](?:[1-9]|[12][0-9]|30)$/.test(text)) return `${text[0]}:${Number(text.slice(1))}`;
+  const days = {一:1,二:2,三:3,四:4,五:5,六:6,日:7,天:7};
+  return text.replace(/^([一二三四五六日天]):?(\d+)$/, (_,d,p) => `${days[d]}:${Number(p)}`);
+}
 export function timeCodes(row) {
-  // Use the site's actual big-period codes, not a guessed day + individual period conversion.
-  return [...new Set([...String(row.teachingPlace || '').matchAll(/\/\s*([1-7][0-9A-Za-z]+)\s*\//g)].map(m => normalize(m[1])))];
+  // Use actual individual periods. Never mix legacy big-period codes into them.
+  const slots = new Set();
+  for (const s of Array.isArray(row.SKSJ) ? row.SKSJ : []) {
+    const day = numeric(s.SKXQ), start = numeric(s.KSJC), end = numeric(s.JSJC);
+    if (Number.isInteger(day) && day >= 1 && day <= 7 && Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start && end <= 30)
+      for (let period=start;period<=end;period++) slots.add(`${day}:${period}`);
+  }
+  // Some responses only have readable schedules.
+  for (const m of String(row.teachingPlace || '').matchAll(/星期([一二三四五六日天])\/(\d+)节[-—~至](\d+)节/g)) {
+    const day = '一二三四五六日'.indexOf(m[1] === '天' ? '日' : m[1]) + 1;
+    const start=Number(m[2]), end=Number(m[3]);
+    if(start>=1 && end>=start && end<=30) for(let p=start;p<=end;p++) slots.add(`${day}:${p}`);
+  }
+  return [...slots];
 }
 export function course(row, main) {
   const code = normalize(row.KCH), id = String(row.JXBID || '');
   const mainStatus = !main?.complete ? 'unknown' : main.classIds.has(id) ? 'exact' : main.courseCodes.has(code) ? 'course' : 'absent';
-  const selected = numeric(row.numberOfSelected), capacity = numeric(row.classCapacity);
+  const selected = numeric(row.numberOfSelected), capacity = numeric(row.classCapacity), volunteers = numeric(row.numberOfFirstVolunteer);
   return {id, code, section:String(row.KXH ?? ''), name:String(row.KCM || ''), teacher:String(row.SKJS || '').replace(/\[[^\]]*\]/g,''), credits:numeric(row.XF), type:String(row.KCLB || '未分类'), nature:String(row.KCXZ || ''), department:String(row.KKDW || ''),
-    times:timeCodes(row), schedule:String(row.KCDZ || row.teachingPlaceHide || '时间待定'), place:[...new Set((row.SKSJ || []).map(s => s.YPSJDD).filter(Boolean))].join('；'),
-    selected,capacity,remaining:capacity !== null && selected !== null ? capacity-selected : null, mainStatus, raw:row};
+    times:timeCodes(row), schedule:String(row.KCDZ || row.teachingPlace || row.teachingPlaceHide || '时间待定'), place:[...new Set((row.SKSJ || []).map(s => s.YPSJDD).filter(Boolean))].join('；'),
+    selected,capacity,volunteers,demand:selected !== null && volunteers !== null ? selected+volunteers : null,remaining:capacity !== null && selected !== null ? capacity-selected : null, mainStatus, raw:row};
 }
 export function mainIndex(main) {
   return {complete:main?.complete === true, courseCodes:new Set((main?.courseCodes || []).map(normalize)), classIds:new Set((main?.classIds || []).map(String))};
@@ -25,7 +43,7 @@ export function matches(c, f) {
   if (f.credits?.length && !f.credits.includes(String(c.credits))) return false;
   if (f.types?.length && !f.types.includes(c.type)) return false;
   if (f.times?.length) {
-    const present = t => c.times.includes(normalize(t));
+    const present = t => c.times.includes(normalizeTime(t));
     if (f.timeMode === 'exclude' ? f.times.some(present) : f.timeMode === 'all' ? !f.times.every(present) : !f.times.some(present)) return false;
     // Unknown scheduling must not masquerade as free time under exclusion.
     if (f.timeMode === 'exclude' && !c.times.length) return false;

@@ -13,7 +13,7 @@ export async function readPage(command) {
   };
   const contextKey = await fingerprint();
   const main = vm.menuData?.menuList?.filter(m => String(m.displayName).replace(/\s/g, '') === '主修课程') || [];
-  const context = {contextKey, mainType: main.length === 1 ? main[0].teachingClassType : null, campus: vm.currentCampus?.code, batch: vm.lcParam.currentBatch.code};
+  const context = {contextKey, mainType: main.length === 1 ? main[0].teachingClassType : null, campus: vm.currentCampus?.code, batch: vm.lcParam.currentBatch.code, term: vm.lcParam.currentBatch.schoolTerm || ''};
   if (command.kind === 'context') return context;
   if (command.kind !== 'page' || command.contextKey !== contextKey) throw new Error('账号、轮次或校区已变化，请重新同步。');
   if (!['all', 'main'].includes(command.scope) || !Number.isInteger(command.page) || command.page < 1 || command.page > 1000) throw new Error('无效查询。');
@@ -24,7 +24,7 @@ export async function readPage(command) {
   const payload = response.data;
   if (payload?.code != 200 || !Array.isArray(payload?.data?.rows)) throw new Error('原站没有返回有效课程数据，登录可能已失效。请回原站重新进入轮次。');
   if (await fingerprint() !== contextKey) throw new Error('同步期间账号或轮次发生变化，请重新同步。');
-  const fields = ['JXBID','KCH','KXH','KCM','SKJS','KKDW','XF','KCXZ','KCLB','KCDZ','teachingPlace','teachingPlaceHide','numberOfSelected','classCapacity','KRL','YXRS','BKSKRL','BKSYXRS','schoolTerm'];
+  const fields = ['JXBID','KCH','KXH','KCM','SKJS','KKDW','XF','KCXZ','KCLB','KCDZ','teachingPlace','teachingPlaceHide','numberOfSelected','numberOfFirstVolunteer','classCapacity','KRL','YXRS','BKSKRL','BKSYXRS','schoolTerm'];
   function clean(row) {
     const out = Object.fromEntries(fields.filter(k => row[k] !== undefined).map(k => [k,row[k]]));
     out.SKSJ = Array.isArray(row.SKSJ) ? row.SKSJ.map(s => Object.fromEntries(['SKXQ','KSJC','JSJC','SKZC','SKZCMC','YPSJDD'].filter(k => s[k] !== undefined).map(k => [k,s[k]]))) : [];

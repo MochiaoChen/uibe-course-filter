@@ -18,3 +18,7 @@ dist/
 /tests/core.test.js
 /tests/reader.test.js
 /tests/v2-*.test.js
+
+/work/
+
+/design-qa.md

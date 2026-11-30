@@ -6,6 +6,6 @@
     "test": "node --test tests/unified-*.test.js",
     "build": "python3 scripts/build-unified.py"
   },
-  "version": "0.3.2",
+  "version": "0.4.0",
   "license": "CC-BY-NC-4.0"
 }
